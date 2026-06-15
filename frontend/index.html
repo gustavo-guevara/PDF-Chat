@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PDF Chat</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f0f0f;
+      color: #f0f0f0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      margin-bottom: 0.3rem;
+      color: #ffffff;
+    }
+
+    .subtitle {
+      font-size: 0.9rem;
+      color: #888;
+      margin-bottom: 2rem;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 700px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.2rem;
+    }
+
+    .upload-box {
+      background: #1a1a1a;
+      border: 1px dashed #444;
+      border-radius: 12px;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+    }
+
+    .upload-box label {
+      font-size: 0.85rem;
+      color: #aaa;
+    }
+
+    .upload-row {
+      display: flex;
+      gap: 0.8rem;
+      align-items: center;
+    }
+
+    input[type="file"] {
+      flex: 1;
+      background: #2a2a2a;
+      border: 1px solid #333;
+      border-radius: 8px;
+      padding: 0.5rem;
+      color: #ccc;
+      font-size: 0.85rem;
+    }
+
+    button {
+      background: #6c63ff;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 0.6rem 1.2rem;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: background 0.2s;
+    }
+
+    button:hover { background: #574fd6; }
+    button:disabled { background: #444; cursor: not-allowed; }
+
+    .status {
+      font-size: 0.8rem;
+      color: #6c63ff;
+      min-height: 1rem;
+    }
+
+    .chat-box {
+      background: #1a1a1a;
+      border: 1px solid #2a2a2a;
+      border-radius: 12px;
+      padding: 1.2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      min-height: 350px;
+    }
+
+    .messages {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+      overflow-y: auto;
+      max-height: 300px;
+    }
+
+    .message {
+      padding: 0.7rem 1rem;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      line-height: 1.5;
+      max-width: 90%;
+    }
+
+    .message.user {
+      background: #6c63ff;
+      align-self: flex-end;
+    }
+
+    .message.bot {
+      background: #2a2a2a;
+      align-self: flex-start;
+      color: #ddd;
+    }
+
+    .message.thinking {
+      background: #2a2a2a;
+      align-self: flex-start;
+      color: #666;
+      font-style: italic;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 0.8rem;
+    }
+
+    input[type="text"] {
+      flex: 1;
+      background: #2a2a2a;
+      border: 1px solid #333;
+      border-radius: 8px;
+      padding: 0.6rem 1rem;
+      color: #f0f0f0;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    input[type="text"]:focus {
+      border-color: #6c63ff;
+    }
+
+    .badge {
+      display: inline-block;
+      background: #1e1e2e;
+      border: 1px solid #6c63ff33;
+      color: #6c63ff;
+      font-size: 0.7rem;
+      padding: 0.2rem 0.6rem;
+      border-radius: 20px;
+      margin-bottom: 0.5rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>📄 PDF Chat</h1>
+  <p class="subtitle">Haz preguntas sobre tus documentos — 100% local con Ollama</p>
+
+  <div class="container">
+    <div class="upload-box">
+      <label>1. Sube tu PDF</label>
+      <div class="upload-row">
+        <input type="file" id="pdfInput" accept=".pdf" />
+        <button onclick="uploadPDF()" id="uploadBtn">Procesar</button>
+      </div>
+      <div class="status" id="uploadStatus"></div>
+    </div>
+
+    <div class="chat-box">
+      <span class="badge">🤖 llama3.2 · local</span>
+      <div class="messages" id="messages">
+        <div class="message bot">Sube un PDF y empieza a hacer preguntas.</div>
+      </div>
+      <div class="input-row">
+        <input type="text" id="questionInput" placeholder="Escribe tu pregunta..." onkeydown="if(event.key==='Enter') askQuestion()" />
+        <button onclick="askQuestion()" id="askBtn">Enviar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = "http://127.0.0.1:8000";
+
+    async function uploadPDF() {
+      const file = document.getElementById("pdfInput").files[0];
+      if (!file) return;
+
+      const btn = document.getElementById("uploadBtn");
+      const status = document.getElementById("uploadStatus");
+      btn.disabled = true;
+      status.textContent = "Procesando PDF...";
+
+      const form = new FormData();
+      form.append("file", file);
+
+      try {
+        const res = await fetch(`${API}/upload`, { method: "POST", body: form });
+        const data = await res.json();
+        status.textContent = "✅ " + data.message;
+      } catch (e) {
+        status.textContent = "❌ Error al procesar el PDF";
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function askQuestion() {
+      const input = document.getElementById("questionInput");
+      const question = input.value.trim();
+      if (!question) return;
+
+      addMessage(question, "user");
+      input.value = "";
+
+      const thinking = addMessage("Pensando...", "thinking");
+      document.getElementById("askBtn").disabled = true;
+
+      try {
+        const res = await fetch(`${API}/ask`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: question })
+        });
+        const data = await res.json();
+        thinking.remove();
+        addMessage(data.answer, "bot");
+      } catch (e) {
+        thinking.remove();
+        addMessage("❌ Error al conectar con el servidor.", "bot");
+      } finally {
+        document.getElementById("askBtn").disabled = false;
+      }
+    }
+
+    function addMessage(text, type) {
+      const msgs = document.getElementById("messages");
+      const div = document.createElement("div");
+      div.className = `message ${type}`;
+      div.textContent = text;
+      msgs.appendChild(div);
+      msgs.scrollTop = msgs.scrollHeight;
+      return div;
+    }
+  </script>
+</body>
+</html>
